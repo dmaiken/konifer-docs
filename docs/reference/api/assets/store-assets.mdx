@@ -29,10 +29,8 @@ Raw pixel buffers are output-only. Supply an encoded image even if your path's p
 
 ## Multipart Upload
 
-A multipart upload lets you specify the asset content and metadata in the same request.
-
-Do not include `source.http.url`, `source.s3.arn`, or the deprecated top-level `url` field when supplying multipart
-content.
+A multipart upload lets you specify the asset content and metadata in the same request. Leave `source` out of the
+metadata.
 
 | Part Name  | Content-Type                         | Purpose                                                          | Required?                  |
 |------------|--------------------------------------|------------------------------------------------------------------|----------------------------|
@@ -192,8 +190,6 @@ client.assets(path)
 </TabItem>
 </Tabs>
 
-The top-level `url` field is deprecated. Konifer continues to use it as a fallback when `source.http.url` is absent.
-
 ## Amazon S3 ARN Source
 
 To import an object from Amazon S3, send an `application/json` request with a conventional S3 object ARN in
@@ -305,7 +301,7 @@ Content-Type: application/json
   },
   "tags": [ "cold", "verified" ],
   "source": "url",
-  "sourceUrl": "https://yoururl.com/image.jpeg",
+  "externalSourceAddress": "https://yoururl.com/image.jpeg",
   "variants": [
     {
       "isOriginalVariant": true,
@@ -333,21 +329,18 @@ Additionally, a `Location` header is returned containing an absolute, entry-spec
 > Note: The `entryId` query selector is supplied, so the URL identifies this asset within the path and can be used for
 > later GET and PUT operations.
 
-| Field Name   | Type         | Description                                                                       |
-|--------------|--------------|-----------------------------------------------------------------------------------|
-| `class`      | String       | The type of the asset, currently always `image`                                   |
-| `alt`        | String       | The supplied alt text of your asset                                               |
-| `entryId`    | Long         | System-generated unique identifier of asset within path                           |
-| `labels`     | Object       | Supplied key-value pairs associated with the asset                                |
-| `tags`       | Array        | Supplied attributes associated with the asset                                     |
-| `source`     | String       | `upload`, `url`, or `arn`, according to how the asset content was supplied        |
-| `sourceUrl`  | String       | Supplied URL or ARN for an external source; absent for multipart content          |
-| `variants`   | AssetVariant | Will only contain the original variant - the one supplied                         |
-| `createdAt`  | RFC 3339 UTC | Date asset was stored                                                             |
-| `modifiedAt` | RFC 3339 UTC | Date asset was last modified (ignores variant generation)                         |
-
-For compatibility, the response field containing the external source is named `sourceUrl` even when its value is an
-S3 object ARN. For example, an ARN import returns `"source": "arn"` and the supplied ARN in `sourceUrl`.
+| Field Name              | Type         | Description                                                                            |
+|-------------------------|--------------|----------------------------------------------------------------------------------------|
+| `class`                 | String       | The type of the asset, currently always `image`                                        |
+| `alt`                   | String       | The supplied alt text of your asset                                                    |
+| `entryId`               | Long         | System-generated unique identifier of asset within path                                |
+| `labels`                | Object       | Supplied key-value pairs associated with the asset                                     |
+| `tags`                  | Array        | Supplied attributes associated with the asset                                          |
+| `source`                | String       | `upload`, `url`, or `arn`, according to how the asset content was supplied             |
+| `externalSourceAddress` | String       | Supplied URL or ARN for an external source. The field is absent for multipart uploads. |
+| `variants`              | AssetVariant | Will only contain the original variant - the one supplied                              |
+| `createdAt`             | RFC 3339 UTC | Date asset was stored                                                                  |
+| `modifiedAt`            | RFC 3339 UTC | Date asset was last modified (ignores variant generation)                              |
 
 The response timestamps use RFC 3339 UTC values ending in `Z`. See [Timestamps](fetch-assets.mdx#timestamps).
 

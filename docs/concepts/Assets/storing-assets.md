@@ -78,8 +78,6 @@ A request to store an asset using a URL looks like this (omitting all optional i
 }
 ```
 
-The top-level `url` field is deprecated but remains available as a fallback when `source.http.url` is absent.
-
 Konifer protects against the following when fetching asset content from URL:
 
 1. Too many redirects (> 5)
