@@ -17,6 +17,8 @@ The order of configuration precedence is:
 2. Property in `konifer.conf`
 3. Default value (if specified)
 
+For OpenAI Decisions, supply `OPENAI_API_KEY` through the [container environment](../operate/deployment.md#rule-providers).
+
 ## Datastore
 
 Properties for configuring the datastore.
@@ -82,17 +84,31 @@ Properties for enabling optional API endpoints.
 api {
   rule-evaluation {
     enabled = false
+    providers = [local]
   }
 }
 ```
 
-| Property                      | Description                                                                   | Allowed Input | Default |
-|:------------------------------|:------------------------------------------------------------------------------|:--------------|:--------|
-| `api.rule-evaluation.enabled` | Enables `POST /rule-evaluations` for testing rule definitions against images. | Boolean       | `false` |
+| Property                        | Description                                                                   | Allowed Input                   | Default   |
+|:--------------------------------|:------------------------------------------------------------------------------|:--------------------------------|:----------|
+| `api.rule-evaluation.enabled`   | Enables `POST /rule-evaluations` for testing rule definitions against images. | Boolean                         | `false`   |
+| `api.rule-evaluation.providers` | Providers clients may use when the API is enabled.                            | List of `local` and/or `openai` | `[local]` |
 
-When disabled, the rule evaluation route is not registered and returns `404 Not Found`. Enabling it initializes SigLIP2
-rule inference even when `rule-definitions` is empty, so the model files must be installed. See
-[Rule Evaluation](../concepts/rule-evaluation.md#enabling-the-api) for setup and operational guidance.
+When disabled, the endpoint returns `404 Not Found`. To enable it, set `enabled = true` and choose the providers.
+
+| `providers` | Required for the API |
+| --- | --- |
+| `[local]` | SigLIP2 model pack |
+| `[openai]` | `OPENAI_API_KEY` |
+| `[local, openai]` | Both the model pack and the key |
+
+If the list is empty or a required key or model pack is missing, the enabled API prevents Konifer from starting.
+Each requested definition defaults to `local`, so clients of an
+OpenAI-only API must specify `openai`. The list applies only to client requests. You can use OpenAI for
+[upload rules](../concepts/upload-rules.md#openai-decisions) while keeping the API local.
+
+Allowing `openai` lets callers make paid requests with your server's key. See
+[Deployment](../operate/deployment.md#rule-providers) for access controls and provider setup.
 
 Konifer also registers Swagger UI at `/api/docs` and its generated JSON specification at `/api/docs/openapi.json`
 without an enablement flag. See [OpenAPI](api/openapi.md).
@@ -193,7 +209,7 @@ are `RGB` and `interleaved`; `gray` uses one channel and normalizes to `interlea
 
 ## Rule Definitions
 
-Rule definitions are global zero-shot image classification rules that can be referenced by path-level upload rulesets.
+Rule definitions are global image classification rules that can be referenced by path-level upload rulesets.
 They are empty by default.
 
 ```hocon
@@ -207,17 +223,19 @@ rule-definitions {
 }
 ```
 
-| Property                            | Description                                                                                      | Allowed Input             | Default |
-|:------------------------------------|:-------------------------------------------------------------------------------------------------|:--------------------------|:--------|
-| `rule-definitions`                  | Map of named rule definitions. The rule name is referenced from path-level upload rulesets.      | Rule definition object    | `{}`    |
-| `rule-definitions.<name>.prompts`   | Text prompts used for zero-shot matching. The highest scoring prompt determines the rule result. | 1-100 strings             | None    |
-| `rule-definitions.<name>.threshold` | Minimum model score required for the rule to match.                                              | Decimal from `0.0`-`1.0`  | None    |
+| Property                            | Description                                               | Allowed Input                                         | Default                                    |
+|:------------------------------------|:----------------------------------------------------------|:------------------------------------------------------|:-------------------------------------------|
+| `rule-definitions`                  | Named rules for path-level upload rulesets.               | Rule definition object                                | `{}`                                       |
+| `rule-definitions.<name>.provider`  | Where Konifer evaluates this rule.                        | `local` or `openai`                                   | `local`                                    |
+| `rule-definitions.<name>.model`     | Model identifier. Required for OpenAI.                    | Local model or a Decisions model such as `gpt-6-luna` | `siglip2-base-patch16-224` for local rules |
+| `rule-definitions.<name>.prompts`   | Descriptions for SigLIP2 or a yes/no question for OpenAI. | 1–100 distinct local prompts or one OpenAI question   | None                                       |
+| `rule-definitions.<name>.threshold` | Minimum score for a match, inclusive.                     | `0.0` through `1.0`                                   | None                                       |
 
-Rule names cannot be blank and cannot be longer than 32 characters. Use lowercase rule definition keys because upload
-rule references are normalized to lowercase.
+Names must be unique ignoring case, non-blank, and at most 32 characters long. Konifer trims each prompt and
+requires 1–256 characters. It lowercases local prompts and preserves the capitalization of OpenAI questions.
 
-SigLIP2 model files are required when `rule-definitions` is populated or the Rule Evaluation API is enabled. See
-[Upload Rules](../concepts/upload-rules.md#installing-model-files) for model installation and mount instructions.
+Konifer checks the prerequisites for every configured definition at startup, even if the Rule Evaluation API
+is disabled. See [Rule providers](../operate/deployment.md#rule-providers).
 
 ## Variant Generation
 
@@ -576,6 +594,9 @@ Due to how expired variants are purged, expiration may be delayed by up to 1 min
 | `upload-ruleset.modify-rules[].labels`        | Labels added to the stored asset when the rule matches. Rule labels override request labels that use the same key. | Map of label keys and values  | `{}`     |
 | `upload-ruleset.*-rules[].rule`               | Name of a top-level rule definition to evaluate.                                                                   | Configured rule name          | None     |
 | `upload-ruleset.*-rules[].violation-response` | Optional response message returned when a reject rule rejects an upload. Ignored for non-reject rules.             | String shorter than 200 chars | None     |
+
+At startup, Konifer checks every reference against [Rule Definitions](#rule-definitions), including lists
+skipped by the default action. An undefined reference reports the path, list, and zero-based position.
 
 The same rule cannot appear in both `accept-rules` and `reject-rules` within a single upload ruleset.
 

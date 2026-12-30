@@ -84,14 +84,38 @@ Image processing uses JVM heap, direct memory, native libvips memory, CPU, and t
 JVM memory limits do not cover native processing memory. See [Resource Tuning](resource-tuning.md) for memory settings,
 temporary storage, worker concurrency, and scheduling.
 
-Upload Rules and the Rule Evaluation API require a separate SigLIP2 model pack at:
+### Rule providers
 
-```text
-/app/models/siglip2-base-patch16-224
+Check the providers used in `rule-definitions` and the providers allowed by the
+[Rule Evaluation API](../reference/configuration-reference.md#api). Konifer checks the prerequisites for both
+at startup.
+
+- **Local SigLIP2** requires the [model pack](../concepts/upload-rules.md#installing-model-files) mounted at
+  `/app/models/siglip2-base-patch16-224`. Allow CPU and memory for local inference.
+- **OpenAI Decisions** requires `OPENAI_API_KEY` in the Konifer container and outbound HTTPS access to OpenAI.
+  An OpenAI-only deployment can run without a model mount.
+
+Supply the key through your deployment's secret manager. If the key is already exported in your shell, add
+`--env OPENAI_API_KEY` before the image name in `docker run`. For Docker Compose, add this entry to the
+Konifer service's `environment` list.
+
+```yaml
+environment:
+  - OPENAI_API_KEY
 ```
 
-See [Installing model files](../concepts/upload-rules.md#installing-model-files). Model inference adds CPU and memory
-requirements. Image storage and transformation alone do not require model files.
+Keep the key on the server. Clients send their requests to Konifer. Protect uploads and rule evaluation with
+authentication and rate limits at your proxy. [URL signing](../reference/url-signing.md) covers asset fetches only.
+
+### Costs and timeouts
+
+OpenAI can charge for each request. Konifer groups questions by model and sends up to 400 questions per request.
+For example, 401 distinct upload rules using one OpenAI model send the image twice. Konifer runs up to two
+Decisions requests at a time per evaluation.
+
+An evaluation that uses OpenAI has 30 seconds in total for image preparation and all rules, including time
+waiting for a batch to start. Konifer makes one attempt per batch. If a batch fails, Konifer stops the evaluation.
+Requests already sent to OpenAI may still incur charges.
 
 ## Multiple instances
 

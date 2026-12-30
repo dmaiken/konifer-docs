@@ -43,6 +43,21 @@ assets, and 400 for asset-data limits enforced within upload processing.
 An empty asset collection returns a successful response. Deleting a selection with no matches also succeeds.
 See [Fetch Assets](assets/fetch-assets.mdx) and [Delete Assets](assets/delete-assets.mdx).
 
+## Rule evaluation failures
+
+These codes apply to both [rule evaluations](rule-evaluation.mdx) and [uploads](assets/store-assets.mdx).
+If one rule fails to evaluate, Konifer returns no partial results and stops any upload that depends on it.
+
+| Code                               | HTTP status | Meaning                                                                           |
+|------------------------------------|-------------|-----------------------------------------------------------------------------------|
+| `RULE_EVALUATION_REFUSED`          | 422         | OpenAI declined to answer a question.                                             |
+| `RULE_EVALUATION_INVALID_RESPONSE` | 502         | OpenAI rejected the request or returned an unusable answer. Check the model name. |
+| `RULE_EVALUATION_UNAVAILABLE`      | 503         | OpenAI was unavailable, rejected the API key, or reached a rate limit.            |
+| `RULE_EVALUATION_TIMEOUT`          | 504         | The evaluation ran out of time.                                                   |
+
+A rule that scores below its threshold is a successful evaluation. If an upload policy rejects the image,
+Konifer returns `400 ASSET_REJECTED`.
+
 ## Client compatibility
 
 The Kotlin and Java clients expose the code through `KoniferResult.Failure.Http.code`, alongside `statusCode` and

@@ -5,8 +5,8 @@ title: Rule Evaluation
 sidebar_label: "Rule Evaluation"
 ---
 
-Rule evaluation compares an image with one or more natural-language rule definitions. It returns the score for each
-prompt, the highest score for each definition, and whether that score meets the definition's threshold.
+Use rule evaluation to ask questions about an image. For each rule, Konifer returns a score and tells you whether
+the score meets the threshold you set.
 
 The Rule Evaluation API is useful for two related workflows:
 
@@ -19,32 +19,32 @@ are evaluated directly and do not need to exist in the global `rule-definitions`
 
 ## How Evaluation Works
 
-Konifer uses the same SigLIP2 zero-shot image classification model for the Rule Evaluation API and Upload Rules. For
-each definition, Konifer:
+Choose a provider for each definition. You can use both providers in one request.
 
-1. Embeds the supplied image.
-2. Compares the image with every prompt in the definition.
-3. Uses the highest prompt score as the definition's overall score.
-4. Sets `matched` to `true` when the overall score is greater than or equal to the definition's threshold.
+| Provider          | What to supply                                                      | How Konifer scores the rule                                      |
+|-------------------|---------------------------------------------------------------------|------------------------------------------------------------------|
+| `local` (default) | One or more descriptions, such as `a Joshua tree`                   | SigLIP2 runs on your server. The highest prompt score wins.      |
+| `openai`          | One yes/no question, such as `Does this photograph contain a tree?` | OpenAI Decisions returns the probability that the answer is yes. |
 
-Because the two features share the same model and matching behavior, a definition can be tested through the API and
-then copied into `rule-definitions` without changing its prompts or threshold.
+For either provider, `matched` is `true` when the score meets or exceeds the threshold. Once a rule works well on
+your test images, use the same provider, model, prompts, and threshold in [Upload Rules](upload-rules.md).
 
-:::note
-Scores are model scores, not confidence percentages. Compare results across representative matching and non-matching
-images rather than treating a score as a probability.
-:::
+### What goes to OpenAI
+
+When you use `openai`, Konifer sends the rule names, questions, and a copy of the image to OpenAI. This also
+applies to images you supply by URL or S3 ARN. Konifer uses the first frame or page, applies the image orientation,
+and scales the copy down as needed to fit within 1536 × 1536 pixels. It removes embedded metadata, including GPS
+tags. Anything visible in the image is still visible to OpenAI.
 
 ## Tuning a Rule Definition
 
-Start with a small, focused prompt ensemble and a conservative threshold. Evaluate it against images that should match,
-images that should not match, and difficult borderline examples. The per-prompt scores show which wording contributes to
-the overall result.
+Try images that should match, images that should fail, and a few borderline cases. Tune each provider separately.
+A SigLIP2 score of `0.7` does not mean a 70% probability. For OpenAI, start with a question about something you can
+see in the photo. Try more specific wording if the answer depends on context.
 
 As you review the results:
 
-- Remove prompts that score highly for unrelated images.
-- Add concrete visual variations that the rule misses.
+- For SigLIP2, remove prompts that score highly for unrelated images and add descriptions of missed variations.
 - Raise the threshold to reduce false matches.
 - Lower the threshold to reduce missed matches.
 - Tune each definition independently because different visual concepts produce different score ranges.
@@ -130,8 +130,8 @@ The API accepts an image URL or S3 object ARN in a JSON request, or image bytes 
 must use a host listed in `source.url.allowed-domains`; S3 sources require server credentials with read access.
 External downloads and multipart uploads also use their respective `source` size limits.
 
-Up to 10 definitions can be evaluated in one request, with up to 100 prompts in each definition. Konifer embeds the
-image once and evaluates all supplied definitions against that embedding.
+You can evaluate up to 10 definitions per request. Each local definition accepts up to 100 prompts.
+Each OpenAI definition accepts one question.
 
 See the [Rule Evaluation API reference](../reference/api/rule-evaluation.mdx) for request and response
 formats.
@@ -148,17 +148,51 @@ api {
 }
 ```
 
-Enabling the API initializes rule inference even when no global `rule-definitions` are configured. The SigLIP2 model
-files must therefore be installed and mounted into the Konifer container. Follow the
-[model installation instructions](upload-rules.md#installing-model-files), then restart Konifer after changing the
-configuration.
+This configuration allows local evaluation. To allow OpenAI, set `providers = [openai]` or
+`providers = [local, openai]` inside `rule-evaluation`. See [Deployment](../operate/deployment.md#rule-providers)
+for the prerequisites.
 
 :::caution
-Rule evaluation performs model inference and can consume significant CPU and memory. Enable and expose this endpoint
-only when clients using it are trusted or separately protected by your deployment.
+Callers can submit their own images and questions. OpenAI requests can incur charges. Restrict access to trusted
+clients and apply rate limits before enabling OpenAI on this endpoint.
 :::
+
+### Try both providers
+
+Enable both providers and save the following as `tree-rules.json`. Use the
+[Joshua tree photo](#example-joshua-tree-detection) from the local example above.
+
+```json
+{
+  "definitions": [
+    {
+      "name": "joshua-tree",
+      "prompts": ["a joshua tree"],
+      "threshold": 0.7
+    },
+    {
+      "name": "contains-tree",
+      "provider": "openai",
+      "model": "gpt-6-luna",
+      "prompts": ["Does this photograph contain a tree?"],
+      "threshold": 0.5
+    }
+  ]
+}
+```
+
+```bash
+curl --fail-with-body \
+  'http://localhost:8080/rule-evaluations' \
+  --form 'metadata=<tree-rules.json;type=application/json' \
+  --form 'asset=@joshua-tree-original.jpg;type=image/jpeg'
+```
+
+Look for `joshua-tree` and `contains-tree` in the results. The first rule looks for a particular kind of tree.
+The second asks about any tree, so a photo of a pine could match only the second rule.
 
 ## Handling errors
 
-Use the response `code` to distinguish request validation and source retrieval failures.
+If any rule fails to evaluate, the whole request fails. A successful response with `matched: false` means the
+image scored below the threshold. Use the response `code` to identify the cause of a failed request.
 See [Error Responses](../reference/api/errors.md) for the codes and HTTP statuses.

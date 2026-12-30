@@ -5,87 +5,98 @@ title: Upload Rules
 sidebar_label: "Upload Rules"
 ---
 
-Use upload rules to accept, reject, or label images based on their content.
+Use upload rules to accept, reject, or label images based on their content. Both local SigLIP2 and OpenAI
+Decisions support all three actions.
 
-Configure two pieces:
-
-- `rule-definitions` describe the content to detect.
-- `upload-ruleset` assigns definitions to a path and sets the actions for matches.
-
-Konifer uses SigLIP2 to compare each image against a definition's text prompts. A rule matches when its highest prompt
-score meets or exceeds its threshold.
-
-:::note
-Install the [model files](#installing-model-files) if you configure `rule-definitions` or enable the
-[Rule Evaluation API](rule-evaluation.md).
-:::
+A rule definition describes what to look for and which provider to use. A path's upload ruleset tells Konifer
+what to do when the rule matches. For example, you can require screenshots for bug reports, reject them from
+a photo gallery, and label them in a shared media library.
 
 ## Rule Definitions
 
-Define rules at the top level of `konifer.conf`. Use lowercase names to match Konifer's normalization of rule references.
+Choose **one** of the following definitions for `screenshot` and add it at the top level of `konifer.conf`.
+Either definition works with every [upload ruleset](#upload-rulesets) below. You can also use different
+providers for different rules on the same path.
+
+Upload rules work with the [Rule Evaluation API](rule-evaluation.md#enabling-the-api) disabled.
+
+### Local SigLIP2
+
+[Install the model files](#installing-model-files) and describe what a screenshot looks like. Konifer runs
+SigLIP2 on your server and uses the highest score from the descriptions. The rule matches if any description
+scores `0.7` or higher.
 
 ```hocon
 rule-definitions {
-  "blood-and-gore" {
+  screenshot {
+    provider = local
     prompts = [
-      "graphic visible blood",
-      "open wound with blood",
-      "bloody injury scene",
-      "gore and severe injury"
+      "a screenshot of a mobile app",
+      "a screenshot of a desktop application",
+      "a screenshot of a web browser"
     ]
-    threshold = 0.72
+    threshold = 0.7
   }
 }
 ```
 
-Describe visible content: `"open wound with blood"` gives the model more detail than `"unsafe content"`.
+If you omit `provider`, Konifer uses `local`.
+
+### OpenAI Decisions
+
+[Set `OPENAI_API_KEY` on the server](../operate/deployment.md#rule-providers), choose a model, and ask one
+yes/no question. The rule matches if OpenAI returns a probability of `0.5` or higher for yes.
+
+```hocon
+rule-definitions {
+  screenshot {
+    provider = openai
+    model = gpt-6-luna
+    prompts = ["Is this image a screenshot?"]
+    threshold = 0.5
+  }
+}
+```
+
+Konifer sends a copy of the image to OpenAI for evaluation, even if the ruleset ultimately rejects the upload.
+See [what goes to OpenAI](rule-evaluation.md#what-goes-to-openai) and [costs and timeouts](../operate/deployment.md#costs-and-timeouts).
 
 ## Upload Rulesets
 
-Add an `upload-ruleset` under a path in `paths`:
+Add an `upload-ruleset` under a path in `paths`. Refer to the rule by name. If you switch providers later,
+you can keep the same rulesets and [test the new threshold](#thresholds).
 
-- Use `default = accept` with `reject-rules` for a deny list.
-- Use `default = reject` with `accept-rules` for an allow list.
-- Add `modify-rules` to either policy to label matching uploads without changing the accept/reject decision.
+### Accepting Matched Uploads
 
-This deny list rejects images that match `blood-and-gore`:
+To require a screenshot for a bug report, reject uploads by default and add `screenshot` to `accept-rules`.
 
 ```hocon
 paths {
-  "/public/uploads/**" {
+  "/bug-reports/**" {
     upload-ruleset {
-      default = accept
-      reject-rules = [
-        {
-          rule = "blood-and-gore"
-          violation-response = "Upload rejected by content policy"
-        }
+      default = reject
+      accept-rules = [
+        { rule = screenshot }
       ]
     }
   }
 }
 ```
 
-This allow list requires a matching portrait for avatar uploads:
+### Rejecting Matched Uploads
+
+To keep screenshots out of a photo gallery, accept uploads by default and add `screenshot` to `reject-rules`.
 
 ```hocon
-rule-definitions {
-  "profile-photo" {
-    prompts = [
-      "a clear portrait photo of one person",
-      "a headshot of a person",
-      "a face centered in a profile picture"
-    ]
-    threshold = 0.68
-  }
-}
-
 paths {
-  "/users/*/avatar" {
+  "/gallery/**" {
     upload-ruleset {
-      default = reject
-      accept-rules = [
-        { rule = "profile-photo" }
+      default = accept
+      reject-rules = [
+        {
+          rule = screenshot
+          violation-response = "Please upload a photograph instead of a screenshot."
+        }
       ]
     }
   }
@@ -97,47 +108,53 @@ response, Konifer returns its default rejection message.
 
 ### Labeling Matched Uploads
 
-Use `modify-rules` to add labels to matching assets:
+Use `modify-rules` with either default action. This media library accepts all images and adds the label
+`category = screenshot` to screenshots.
 
 ```hocon
-rule-definitions {
-  "product-photo" {
-    prompts = [
-      "a product photo on a plain background",
-      "a single item photographed for sale",
-      "a clean catalog image of a product"
-    ]
-    threshold = 0.66
-  }
-}
-
 paths {
-  "/catalog/**" {
+  "/media/**" {
     upload-ruleset {
       default = accept
       modify-rules = [
-        {
-          rule = "product-photo"
-          labels = {
-            "content-type" = "product-photo"
-            "classification-source" = "upload-rule"
-          }
-        }
+        { rule = screenshot, labels = { category = screenshot } }
       ]
     }
   }
 }
 ```
 
-Konifer labels assets that pass the ruleset's accept/reject decision. It combines labels from matched rules with the
-upload's labels; rule values override upload values for the same key.
+Konifer only labels accepted uploads. If the upload already has a `category` label, the rule replaces its value.
+Use distinct keys across label rules. Conflicting values depend on evaluation order.
 
-Use distinct keys across label rules. Conflicting rule values depend on evaluation order.
+## Handling errors
 
-## Prompt Ensembles
+Rule names are case-insensitive. At startup, Konifer checks for duplicate definitions and verifies every
+reference in all three lists, even if the current default skips a list. A child path can change that default.
 
-A prompt ensemble covers several descriptions of the same content. Konifer uses the highest score, so one broad prompt
-can cause false matches.
+If a ruleset rejects an image, Konifer returns `400 ASSET_REJECTED`. If a provider cannot evaluate a rule,
+Konifer stops the upload, even for a label rule. See [Rule evaluation failures](../reference/api/errors.md#rule-evaluation-failures).
+
+## Thresholds
+
+Raise a threshold to reduce false matches or lower it to catch missed matches. Test each rule again if you
+change the provider, model, or wording.
+
+Use the [Rule Evaluation API](rule-evaluation.md) to test without storing assets or changing active upload rules.
+The [Joshua tree example](rule-evaluation.md#example-joshua-tree-detection) includes real images and per-prompt scores.
+
+The thresholds in this guide's configuration examples are illustrative. Validate them against your own images before
+using them to accept or reject uploads.
+
+### OpenAI Questions
+
+Ask about one visible feature at a time. If photos of computer monitors also match the screenshot rule,
+try `Is this a direct screen capture from a phone or computer?`
+
+### Prompt Ensembles
+
+For local SigLIP2 rules, a prompt ensemble covers several descriptions of the same content.
+Konifer uses the highest score, so one broad prompt can cause false matches.
 
 To write an ensemble:
 
@@ -157,17 +174,6 @@ Each prompt must complete: This is a photo of [prompt].
 :::note
 Konifer caches prompt embeddings. A persistent datastore lets Konifer reuse them across restarts.
 :::
-
-## Thresholds
-
-Thresholds are model scores, not confidence percentages. Raise a threshold to reduce false matches; lower it to catch
-missed matches. Tune each definition against representative images because score ranges differ by concept.
-
-Use the [Rule Evaluation API](rule-evaluation.md) to test without storing assets or changing active upload rules.
-The [Joshua tree example](rule-evaluation.md#example-joshua-tree-detection) includes real images and per-prompt scores.
-
-The thresholds in this guide's configuration examples are illustrative. Validate them against your own images before
-using them to accept or reject uploads.
 
 ## Installing Model Files
 
@@ -203,8 +209,3 @@ Pin a Hugging Face revision for reproducible deployments:
 ```bash
 ./scripts/download-siglip2-models.sh --revision <hugging-face-revision>
 ```
-
-## Handling errors
-
-Use the response `code` to distinguish upload rejection and request validation.
-See [Error Responses](../reference/api/errors.md) for the codes and HTTP statuses.

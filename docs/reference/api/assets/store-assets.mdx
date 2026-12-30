@@ -380,5 +380,9 @@ The response timestamps use RFC 3339 UTC values ending in `Z`. See [Timestamps](
 
 ## Error codes
 
+If [upload rules](../../../concepts/upload-rules.md) reject the image, Konifer returns `400 ASSET_REJECTED`.
+If a provider cannot evaluate a rule, the upload stops with a
+[rule evaluation error](../errors.md#rule-evaluation-failures).
+
 API failures return JSON with a stable `code` and an optional `message`. See
 [Error Responses](../errors.md) for the codes, HTTP statuses, and client compatibility behavior.
