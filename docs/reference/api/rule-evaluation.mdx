@@ -87,7 +87,6 @@ The URL host must be present in `source.url.allowed-domains`, and the downloaded
 ### Example
 
 Allow `konifer.io` in `source.url.allowed-domains`, or replace the example URL with an image on an allowed host.
-The deprecated top-level `url` field remains a fallback when `source.http.url` is absent.
 
 <Tabs groupId="konifer-example-language" defaultValue="curl">
 <TabItem value="curl" label="curl">
@@ -150,8 +149,7 @@ client.ruleEvaluation()
 
 ## Evaluate an Uploaded Image
 
-Send a `multipart/form-data` request with exactly one `metadata` part and one `asset` part. Do not include `url` in the
-metadata.
+Send a `multipart/form-data` request with exactly one `metadata` part and one `asset` part.
 
 | Part Name  | Content-Type                                | Purpose                                  | Required |
 |------------|---------------------------------------------|------------------------------------------|----------|

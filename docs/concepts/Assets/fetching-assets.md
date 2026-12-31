@@ -294,7 +294,6 @@ Returns:
   "tags": ["cold", "verified"],
   "source": "url",
   "externalSourceAddress": "https://yoururl.com/image.jpeg",
-  "sourceUrl": "https://yoururl.com/image.jpeg",
   "variants": [
     {
       "isOriginalVariant": true,
@@ -331,7 +330,6 @@ Returns:
 | `tags`                  | Array        | Supplied attributes associated with the asset                        |
 | `source`                | String       | `upload`, `url`, or `arn`, according to how you supplied the content |
 | `externalSourceAddress` | String       | Supplied URL or ARN for an external source                           |
-| `sourceUrl`             | String       | Deprecated alias for `externalSourceAddress`                         |
 | `variants`              | AssetVariant | Original and cached generated variants                               |
 | `createdAt`             | RFC 3339 UTC | Date asset was stored                                                |
 | `modifiedAt`            | RFC 3339 UTC | Date asset was last modified (ignores variant generation)            |
