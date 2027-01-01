@@ -29,7 +29,9 @@ For older configurations and URLs, see [Migrating from abbreviated parameters](#
 | `filter`         | Filter         | Applies a visual effect                                                           | `none`, `black_white`, `grayscale`, `sepia`                      | `none`                                 |
 | `blur`           | Blur           | Applies a Gaussian blur (value is sigma)                                          | `0` - `150`                                                      | `0`                                    |
 | `quality`        | Quality        | Compression level for lossy formats                                               | `1` - `100`                                                      | Format dependent (e.g., 80)            |
-| `pad`            | Padding        | Adds padding pixels to the image boundaries                                       | Integer `> 0`                                                    | `0`                                    |
+| `pad`            | Padding        | Adds a fixed border to every edge                                                 | Integer `>= 0`                                                   | `0`                                    |
+| `pad-to-width`   | Minimum Width  | Pads the left and right edges to reach a minimum canvas width                     | Integer `> 0`                                                    | Unset                                  |
+| `pad-to-height`  | Minimum Height | Pads the top and bottom edges to reach a minimum canvas height                    | Integer `> 0`                                                    | Unset                                  |
 | `pad-color`      | Pad Background | The padding background color                                                      | Hex Code (e.g., `#FF0000` or `#FF0000FF`)                        | Transparent / White (Format dependent) |
 | `strip`          | Strip Metadata | Comma-separated list of metadata fields to remove                                 | `exif`, `iptc`, `xmp` (e.g., `exif,xmp`)                         | None                                   |
 | `color-space`    | Color Space    | Transforms the image color space                                                  | `origin`, `grayscale`, `srgb`, `p3`                              | `origin`                               |
@@ -80,6 +82,8 @@ Konifer scales the image to fit within the requested dimensions while preserving
 - With only `height`, Konifer calculates the width from the source aspect ratio.
 - With both, the output fits inside the requested bounding box. Neither dimension exceeds its requested value, and no
   cropping occurs.
+
+To keep the whole image and return the exact box size, use [letterboxing](#letterboxing).
 
 ### `fill`
 
@@ -492,17 +496,61 @@ These outputs use the same [squirrel photo](/image-transformations/sources/squir
 
 ## Borders & Padding
 
-Use `pad` to extend each edge of the image canvas by a number of pixels.
+Padding extends the canvas around the image. It leaves the size and proportions of the image content unchanged.
 
 ### Amount (`pad`)
 
-Set the number of pixels added to each edge.
+Set the number of pixels added to each edge. For example, `pad=10` adds 20 pixels to both width and height.
+
+### Minimum canvas size
+
+Use `pad-to-width` or `pad-to-height` independently, or supply both. Each takes a positive integer in pixels.
+Konifer resizes the image first, applies any fixed `pad`, then extends each dimension that falls short of its minimum.
+It centers the content and puts any odd extra pixel on the right or bottom. All padding uses the same `pad-color`.
+
+For example, starting with a 320×240 image:
+
+| Parameters | Final size | Padding added |
+| --- | --- | --- |
+| `pad-to-height=200` | 320×240 | None |
+| `pad-to-width=400` | 400×240 | 40 pixels on each side |
+| `pad-to-height=321` | 320×321 | 40 pixels above and 41 below |
+| `pad=10&pad-to-width=320&pad-to-height=320` | 340×320 | 10 pixels on each side and 40 above and below |
+
+The final canvas counts toward [transformation limits](../concepts/Variants/overview.md#transformation-limits).
+
+### Letterboxing
+
+For an exact canvas size, set `width` and `height` to the target dimensions, use `fit=fit`, and repeat the dimensions
+in `pad-to-width` and `pad-to-height`. Leave `pad` at zero so a fixed border cannot push the image past the target.
+
+```http
+GET /assets/documentation/cow/-/content?format=webp&width=320&height=320&fit=fit&pad-to-width=320&pad-to-height=320&pad-color=%23000000
+```
+
+<div className="doc-images">
+  <figure className="doc-image">
+    <img src="/image-transformations/resizing/cow-fit-320.webp" alt="Whole cow photo resized to 320 by 240 pixels"
+      width="320" height="240" loading="lazy" decoding="async" />
+    <figcaption>Fit alone · 320×240 pixels</figcaption>
+  </figure>
+  <figure className="doc-image">
+    <div className="doc-image-frame" style={{backgroundColor: '#000'}}>
+      <img src="/image-transformations/resizing/cow-fit-320.webp" alt="Same photo centered between two black bars"
+        width="320" height="240" loading="lazy" decoding="async" />
+    </div>
+    <figcaption>Letterboxing · 320×320 pixels · 40 black rows above and below</figcaption>
+  </figure>
+</div>
+
+The black bars are part of the returned image. For a portrait photo, Konifer adds columns on the left and right
+instead. See [fixed-size pixel buffers](../concepts/pixels.md#fixed-size-pixel-buffers) for an inference profile.
 
 <a id="padding-color-pad-c"></a>
 
 ### Padding Color (`pad-color`)
 
-Set the padded area's color with a CSS-style hex value in `pad-color`.
+Set the color for `pad`, `pad-to-width`, and `pad-to-height` with a CSS-style hex value in `pad-color`.
 
 - **If `pad-color` is omitted:** Padding is transparent for PNG, WebP, AVIF, JPEG XL, and HEIC. It is white for
   JPEG and GIF

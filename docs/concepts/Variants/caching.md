@@ -31,8 +31,10 @@ The first requests a variant that is horizontally flipped and rotated 180 degree
 flipped variant. Although the requests are different, the resulting image is the same, so Konifer can reuse the same
 cached variant.
 
-This normalization reduces unnecessary storage and avoids repeated work for transformations that are different in form
-but equivalent in output.
+Konifer also checks each [padding minimum](../../reference/image-transformation-reference.md#minimum-canvas-size)
+after resizing and fixed padding. If the original is at least 200 pixels tall, a request with only
+`pad-to-height=200` returns the original and uses no cache slot. For a 320×240 original, `pad-to-height=320`
+and `pad-to-width=320&pad-to-height=320` share one variant because only the height needs padding.
 
 For [pixel variants](../pixels.md), channel order and layout form part of the normalized request. RGB and BGR output
 use separate cached variants, as do interleaved and planar color buffers. Grayscale output normalizes to interleaved

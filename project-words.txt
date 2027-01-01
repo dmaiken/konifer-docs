@@ -31,3 +31,4 @@ hostnames
 tmpfs
 pretrained
 Lanczos
+letterboxing

@@ -272,6 +272,10 @@ from JPG to WebP:
   </figure>
 </div>
 
+To give this smaller upload a 640×480 canvas while keeping its 240×180 content, add `pad-to-width = 640` and
+`pad-to-height = 480` alongside the clamps. Konifer applies [padding](../../reference/image-transformation-reference.md#minimum-canvas-size)
+after resizing. The padding becomes part of the stored original, so every derived variant starts with it.
+
 :::note
 `width` and `height` take precedence over `clamp-width` and `clamp-height`, respectively. Avoid mixing explicit
 dimensions and

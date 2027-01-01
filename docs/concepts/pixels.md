@@ -91,6 +91,38 @@ If you need pixels with orientation applied, request `rotate=auto`; normalized o
 See [Content attribute headers](../reference/api/assets/fetch-assets.mdx#content-attribute-headers) for the full
 mapping.
 
+## Fixed-size pixel buffers
+
+If your model expects a square input and needs the entire scene, use
+[letterboxing](../reference/image-transformation-reference.md#letterboxing). This profile fits the image inside
+640×640 pixels, then centers it on a gray canvas. Choose the padding color your model expects.
+
+```hocon
+variant-profiles {
+  vision-640 {
+    format = pixels
+    rotate = auto
+    width = 640
+    height = 640
+    fit = fit
+    pad-to-width = 640
+    pad-to-height = 640
+    pad-color = "#727272"
+    color-space = srgb
+    pixel-channels = RGB
+    pixel-layout = planar
+  }
+}
+```
+
+```http
+GET /assets/products/123/-/content?profile=vision-640
+```
+
+A 1280×720 image scales to 640×360. Konifer adds 140 rows above and below, each with RGB values of (114, 114, 114).
+The response contains three 640×640 planes, totaling 1,228,800 bytes. For object detection, subtract the padding
+offsets before mapping model coordinates back to the source image.
+
 ## Pixel variants and preprocessing
 
 You can combine pixel output with resizing, cropping, rotation, filters, and other

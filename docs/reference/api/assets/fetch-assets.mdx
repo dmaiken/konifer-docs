@@ -452,10 +452,17 @@ image transformations.
 
 ###### Padding
 
-| Field Name | Type      | Description                               | Allowed Values |
-| ---------- | --------- | ----------------------------------------- | -------------- |
-| `amount`   | Integer   | Amount of padding in pixels               | >= 0           |
-| `color`    | Integer[] | Color pf padding in [R, G, B, A] integers |                |
+| Field Name      | Type      | Description                                              | Allowed Values |
+| --------------- | --------- | -------------------------------------------------------- | -------------- |
+| `amount`        | Integer   | Fixed padding in pixels on each edge                      | >= 0           |
+| `color`         | Integer[] | Shared padding color in RGBA order, empty for no padding | 0–255 per channel |
+| `minimumWidth`  | Integer   | Minimum canvas width in pixels from `pad-to-width`        | > 0, optional  |
+| `minimumHeight` | Integer   | Minimum canvas height in pixels from `pad-to-height`      | > 0, optional  |
+
+Konifer omits each minimum that the image already meets after resizing and fixed padding. For example, a 320×240
+image with `pad-to-width=320&pad-to-height=320` reports only `minimumHeight` among the two minima. Read
+`attributes.width` and `attributes.height` for the final dimensions. See
+[Minimum canvas size](../../image-transformation-reference.md#minimum-canvas-size).
 
 ###### Metadata
 
